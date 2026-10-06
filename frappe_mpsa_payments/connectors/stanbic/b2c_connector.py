@@ -12,6 +12,7 @@ from ..abstract import B2CConnector
 from ..base_connector import (
     BaseAPIConnector,
     create_request_log,
+    integration_request_status,
     update_integration_request,
 )
 
@@ -364,7 +365,7 @@ class StanbicConnector(BaseAPIConnector, B2CConnector):
 
         update_integration_request(
             self.integration_request.name,
-            status=req.status,
+            status=integration_request_status(req.status),
             output=json.dumps(payload),
         )
         frappe.db.commit()

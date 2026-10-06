@@ -12,6 +12,7 @@ from ..abstract import B2CConnector
 from ..base_connector import (
     BaseAPIConnector,
     create_request_log,
+    integration_request_status,
     update_integration_request,
 )
 
@@ -139,7 +140,10 @@ class MpesaB2CConnector(BaseAPIConnector, B2CConnector):
         try:
             response_code = data.get("ResponseCode")
 
-            status = "Paid" if str(response_code) == "0" else "Failed"
+            # ResponseCode 0 only means Daraja accepted the request for
+            # processing. Payment is confirmed by the result callback, which is
+            # what sets Paid/Failed.
+            status = "Initiated" if str(response_code) == "0" else "Failed"
 
             fields = {
                 "conversation_id": data.get("ConversationID", ""),
@@ -215,6 +219,17 @@ class MpesaB2CConnector(BaseAPIConnector, B2CConnector):
             event="refresh_form", doctype=B2C_REQUEST_DOCTYPE, docname=document_name
         )
 
+    @staticmethod
+    def _parse_mpesa_datetime(value: str):
+        """
+        Safaricom sends TransactionCompletedDateTime as dd.mm.yyyy HH:MM:SS.
+        get_datetime() guesses, so 04.09.2026 comes back as 9 April.
+        """
+        try:
+            return datetime.strptime(str(value).strip(), "%d.%m.%Y %H:%M:%S")
+        except ValueError:
+            return get_datetime(value)
+
     def handle_callback(self, payload: dict) -> None:
         """
         Process the full B2C callback payload, update the request doc,
@@ -264,7 +279,9 @@ class MpesaB2CConnector(BaseAPIConnector, B2CConnector):
 
         tcd = result_dict.get("TransactionCompletedDateTime")
         if tcd:
-            update_map["transaction_completed_datetime"] = get_datetime(tcd)
+            update_map["transaction_completed_datetime"] = self._parse_mpesa_datetime(
+                tcd
+            )
 
         for k, v in update_map.items():
             if v is not None:
@@ -274,7 +291,7 @@ class MpesaB2CConnector(BaseAPIConnector, B2CConnector):
         if self.integration_request:
             update_integration_request(
                 self.integration_request.name,
-                status=req.status,
+                status=integration_request_status(req.status),
                 output=json.dumps(payload),
             )
         else:
