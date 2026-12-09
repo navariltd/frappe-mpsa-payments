@@ -9,6 +9,16 @@ import requests
 from frappe.integrations.utils import create_request_log
 
 
+def integration_request_status(b2c_status: str) -> Literal["Completed", "Failed"]:
+    """
+    Map a B2C Disbursement Request status onto the Integration Request status
+    field, whose options are Queued/Authorized/Completed/Cancelled/Failed.
+    Passing "Paid" straight through raises a ValidationError and rolls back the
+    whole callback, leaving the request and its reference row untouched.
+    """
+    return "Failed" if b2c_status == "Failed" else "Completed"
+
+
 def on_remote_error(provider: str, data, url: str, doctype: str, document_name: str):
     """
     Log and record a remote API error for the given provider and document.
