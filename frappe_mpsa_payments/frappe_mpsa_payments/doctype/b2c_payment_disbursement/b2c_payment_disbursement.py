@@ -85,8 +85,21 @@ class B2CPaymentDisbursement(Document):
             frappe.throw("Mode of Payment is required")
 
     def validate_party_type(self) -> None:
-        if self.party_type not in ["Employee", "Supplier"]:
-            frappe.throw("Party Type must be Employee or Supplier")
+        """Accept any party type ERPNext itself recognises.
+
+        Employee and Supplier are kept as a fallback for sites that have not
+        registered them as Party Types, but a site that pays, say, task workers
+        or harvesters has a Party Type record for them and an account_type to
+        go with it, so there is no reason to refuse the payment here.
+        """
+        if self.party_type in ("Employee", "Supplier"):
+            return
+        if frappe.db.exists("Party Type", self.party_type):
+            return
+        frappe.throw(
+            f"Party Type {self.party_type} is not set up. Add it under Party Type, "
+            "or use Employee or Supplier."
+        )
 
     def validate_amounts(self) -> None:
         """Validate paid_amount and base_paid_amount."""
